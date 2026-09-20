@@ -1,0 +1,11 @@
+services:
+  cats-identifier:
+    build: .
+    ports:
+      - "5050:5050"
+    environment:
+      CATS_HOST: "0.0.0.0"
+    volumes:
+      - ./models:/app/models:ro
+      - ./data:/app/data
+      - ./artifacts:/app/artifacts

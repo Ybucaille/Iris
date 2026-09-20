@@ -1,0 +1,32 @@
+.venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.coverage
+htmlcov/
+.env
+
+# Runtime data and generated artifacts
+data/candidates/**
+data/approved/**
+data/splits/**
+data/rejected/**
+data/legacy_raw/**
+artifacts/**
+logs/**
+!data/candidates/.gitkeep
+!data/approved/.gitkeep
+!data/splits/.gitkeep
+!artifacts/.gitkeep
+!logs/.gitkeep
+
+# Model weights are intentionally external to Git
+models/**/*.pth
+models/**/*.pt
+models/**/*.onnx
+models/**/*.safetensors
+
+# TLS secrets
+*.key
+key.pem
+cert.pem

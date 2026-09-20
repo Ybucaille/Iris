@@ -1,0 +1,32 @@
+{
+  "schema_version": 1,
+  "model_id": "legacy-cats-identifier-resnet18-v1.2-last",
+  "model_version": "legacy-v1.2-last",
+  "architecture": "resnet18_classifier",
+  "classes": [
+    "anthares",
+    "mao",
+    "pupuce"
+  ],
+  "class_to_index": {
+    "anthares": 0,
+    "mao": 1,
+    "pupuce": 2
+  },
+  "weights_filename": "cats_identifier_last.pth",
+  "identity_threshold": 0.7,
+  "input_size": 224,
+  "normalization_mean": [
+    0.485,
+    0.456,
+    0.406
+  ],
+  "normalization_std": [
+    0.229,
+    0.224,
+    0.225
+  ],
+  "sha256": null,
+  "metrics": {},
+  "source": "mapping_recovered_from_predict_live_v1.2_stable_checkpoint_not_supplied"
+}

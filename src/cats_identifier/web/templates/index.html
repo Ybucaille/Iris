@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Cats Identifier v2</title>
+  <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+  <main class="shell">
+    <header>
+      <div><p class="eyebrow">LOCAL VISION</p><h1>Cats Identifier</h1></div>
+      <span id="modelStatus" class="status">model…</span>
+    </header>
+
+    <section class="camera-card">
+      <video id="video" autoplay playsinline muted></video>
+      <canvas id="overlay"></canvas>
+      <div id="prediction" class="prediction">En attente de la caméra…</div>
+    </section>
+
+    <section class="controls">
+      <p>Annotation humaine — le serveur détecte puis sauvegarde uniquement le crop du chat.</p>
+      <div class="buttons">
+        <button data-label="mao">Mao</button>
+        <button data-label="pupuce">Pupuce</button>
+        <button data-label="anthares">Anthares</button>
+      </div>
+      <div id="message" class="message"></div>
+    </section>
+
+    <section class="metrics">
+      <span id="detectionMs">Detection —</span>
+      <span id="classificationMs">Classification —</span>
+    </section>
+  </main>
+  <script src="/static/script.js"></script>
+</body>
+</html>

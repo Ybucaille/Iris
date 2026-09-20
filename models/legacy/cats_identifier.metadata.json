@@ -1,0 +1,32 @@
+{
+  "schema_version": 1,
+  "model_id": "legacy-cats-identifier-resnet18-v1",
+  "model_version": "legacy-v1",
+  "architecture": "resnet18_classifier",
+  "classes": [
+    "mao",
+    "pupuce",
+    "anthares"
+  ],
+  "class_to_index": {
+    "mao": 0,
+    "pupuce": 1,
+    "anthares": 2
+  },
+  "weights_filename": "cats_identifier.pth",
+  "identity_threshold": 0.7,
+  "input_size": 224,
+  "normalization_mean": [
+    0.485,
+    0.456,
+    0.406
+  ],
+  "normalization_std": [
+    0.229,
+    0.224,
+    0.225
+  ],
+  "sha256": "6310ae9a2a39dbc2b7e019bbee3c2c3094592aea3a9743ffdd409a60cb0a8a01",
+  "metrics": {},
+  "source": "migrated_from_predict_live_v1_stable"
+}

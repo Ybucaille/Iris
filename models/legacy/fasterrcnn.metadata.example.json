@@ -1,0 +1,32 @@
+{
+  "schema_version": 1,
+  "model_id": "legacy-fasterrcnn-identity",
+  "model_version": "unknown",
+  "architecture": "fasterrcnn_resnet50_fpn_identity",
+  "classes": [
+    "REPLACE_CLASS_1",
+    "REPLACE_CLASS_2",
+    "REPLACE_CLASS_3"
+  ],
+  "class_to_index": {
+    "REPLACE_CLASS_1": 1,
+    "REPLACE_CLASS_2": 2,
+    "REPLACE_CLASS_3": 3
+  },
+  "weights_filename": "best_model.pth",
+  "identity_threshold": 0.7,
+  "input_size": 800,
+  "normalization_mean": [
+    0.0,
+    0.0,
+    0.0
+  ],
+  "normalization_std": [
+    1.0,
+    1.0,
+    1.0
+  ],
+  "sha256": null,
+  "metrics": {},
+  "source": "legacy_raw_state_dict_mapping_unknown"
+}
