@@ -30,3 +30,5 @@ models/**/*.safetensors
 *.key
 key.pem
 cert.pem
+
+*.egg-info/
