@@ -14,7 +14,8 @@ export interface Detection {
 /** A cat found in an image, with the fingerprint used to recognise it. */
 export interface SeenCat extends Detection {
   embedding: Float32Array;
-  /** Only set when the caller asks for thumbnails. */
+  /** Only computed when the photo is used to learn a cat. */
+  mirrored?: Float32Array;
   thumbnail?: Blob;
 }
 
@@ -28,6 +29,7 @@ export interface Sample {
   id: string;
   thumbnail: Blob;
   embedding: Float32Array;
+  mirrored: Float32Array;
 }
 
 export interface KnownCat {

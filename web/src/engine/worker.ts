@@ -1,5 +1,5 @@
 import * as ort from 'onnxruntime-web/wasm';
-import { DETECTOR_SIZE, decodeCats, letterboxScale, toDetectorInput } from './detector';
+import { DETECTOR_SIZE, decodeCats, toDetectorInput } from './detector';
 import { EMBEDDER_SIZE, squareAround, summaryVector, toEmbedderInput } from './embedder';
 import { fetchAll } from './download';
 import type { Request, Response } from './protocol';
@@ -25,7 +25,7 @@ const embedderCanvas = context(EMBEDDER_SIZE);
 
 async function load(baseUrl: string): Promise<void> {
   const [detectorModel, embedderModel] = await fetchAll(
-    [`${baseUrl}models/yolox_nano.onnx`, `${baseUrl}models/dinov2_small_q8.onnx`],
+    [`${baseUrl}models/dfine_nano_q8.onnx`, `${baseUrl}models/dinov2_small_q8.onnx`],
     (loaded, total) => send({ type: 'progress', loaded, total }),
   );
   detector = await ort.InferenceSession.create(detectorModel!);
@@ -33,14 +33,11 @@ async function load(baseUrl: string): Promise<void> {
 }
 
 async function detect(image: ImageBitmap) {
-  const scale = letterboxScale(image.width, image.height);
-  detectorCanvas.fillStyle = 'rgb(114,114,114)';
-  detectorCanvas.fillRect(0, 0, DETECTOR_SIZE, DETECTOR_SIZE);
-  detectorCanvas.drawImage(image, 0, 0, image.width * scale, image.height * scale);
+  detectorCanvas.drawImage(image, 0, 0, DETECTOR_SIZE, DETECTOR_SIZE);
   const { data } = detectorCanvas.getImageData(0, 0, DETECTOR_SIZE, DETECTOR_SIZE);
-  const tensor = new ort.Tensor('float32', toDetectorInput(data), [1, 3, DETECTOR_SIZE, DETECTOR_SIZE]);
-  const output = await detector.run({ [detector.inputNames[0]!]: tensor });
-  return decodeCats(output[detector.outputNames[0]!]!.data as Float32Array, image.width, image.height);
+  const pixels = new ort.Tensor('float32', toDetectorInput(data), [1, 3, DETECTOR_SIZE, DETECTOR_SIZE]);
+  const { logits, pred_boxes: boxes } = await detector.run({ pixel_values: pixels });
+  return decodeCats(logits!.data as Float32Array, boxes!.data as Float32Array, image.width, image.height);
 }
 
 function drawCrop(target: OffscreenCanvasRenderingContext2D, image: ImageBitmap, box: Box, size: number): void {
@@ -51,13 +48,14 @@ function drawCrop(target: OffscreenCanvasRenderingContext2D, image: ImageBitmap,
   target.drawImage(image, -region.x * scale, -region.y * scale, image.width * scale, image.height * scale);
 }
 
-async function embed(image: ImageBitmap, box: Box): Promise<Float32Array> {
+/** Fingerprints a cat, or its mirror image: facing left, it should still match itself facing right. */
+async function embed(image: ImageBitmap, box: Box, mirrored = false): Promise<Float32Array> {
+  embedderCanvas.setTransform(mirrored ? -1 : 1, 0, 0, 1, mirrored ? EMBEDDER_SIZE : 0, 0);
   drawCrop(embedderCanvas, image, box, EMBEDDER_SIZE);
   const { data } = embedderCanvas.getImageData(0, 0, EMBEDDER_SIZE, EMBEDDER_SIZE);
-  const tensor = new ort.Tensor('float32', toEmbedderInput(data), [1, 3, EMBEDDER_SIZE, EMBEDDER_SIZE]);
-  const output = await embedder.run({ [embedder.inputNames[0]!]: tensor });
-  const hidden = output[embedder.outputNames[0]!]!;
-  return summaryVector(hidden.data as Float32Array, hidden.dims.at(-1)!);
+  const pixels = new ort.Tensor('float32', toEmbedderInput(data), [1, 3, EMBEDDER_SIZE, EMBEDDER_SIZE]);
+  const { last_hidden_state: hidden } = await embedder.run({ pixel_values: pixels });
+  return summaryVector(hidden!.data as Float32Array, hidden!.dims[2]!);
 }
 
 function thumbnail(image: ImageBitmap, box: Box): Promise<Blob> {
@@ -66,14 +64,19 @@ function thumbnail(image: ImageBitmap, box: Box): Promise<Blob> {
   return canvas.canvas.convertToBlob({ type: 'image/jpeg', quality: 0.85 });
 }
 
-async function analyse(image: ImageBitmap, withThumbnails: boolean): Promise<Analysis> {
+async function analyse(image: ImageBitmap, toLearn: boolean): Promise<Analysis> {
   const start = performance.now();
   const detections = (await detect(image)).slice(0, MAX_CATS);
   const detected = performance.now();
   const cats: SeenCat[] = [];
   for (const detection of detections) cats.push({ ...detection, embedding: await embed(image, detection.box) });
   const embedded = performance.now();
-  if (withThumbnails) for (const cat of cats) cat.thumbnail = await thumbnail(image, cat.box);
+  if (toLearn) {
+    for (const cat of cats) {
+      cat.mirrored = await embed(image, cat.box, true);
+      cat.thumbnail = await thumbnail(image, cat.box);
+    }
+  }
   return { cats, detectionMs: detected - start, embeddingMs: embedded - detected };
 }
 
@@ -90,7 +93,7 @@ async function handle(request: Request): Promise<void> {
       await load(request.baseUrl);
       send({ type: 'done', id: request.id, result: null });
     } else {
-      const result = await analyse(request.image, request.withThumbnails);
+      const result = await analyse(request.image, request.toLearn);
       send({ type: 'done', id: request.id, result });
     }
   } catch (error) {

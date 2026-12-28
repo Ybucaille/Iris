@@ -1,25 +1,17 @@
 import type { Box, Detection } from './types';
 
-export const DETECTOR_SIZE = 416;
-const STRIDES = [8, 16, 32];
+/** D-FINE was trained at 640. 384 is twice as fast and finds nearly as many cats (see docs/WEB_DEMO.md). */
+export const DETECTOR_SIZE = 384;
 const CLASS_COUNT = 80; // COCO
-const VALUES_PER_ANCHOR = 5 + CLASS_COUNT; // x, y, w, h, objectness, classes
 const CAT_CLASS = 15;
-const MIN_SCORE = 0.35;
+const MIN_SCORE = 0.2;
 const MAX_OVERLAP = 0.45;
 
-export function letterboxScale(width: number, height: number): number {
-  return Math.min(DETECTOR_SIZE / width, DETECTOR_SIZE / height);
-}
-
-/** YOLOX expects raw 0-255 values, channels first, in BGR order. */
 export function toDetectorInput(rgba: Uint8ClampedArray): Float32Array {
   const pixels = rgba.length / 4;
   const input = new Float32Array(pixels * 3);
   for (let i = 0; i < pixels; i++) {
-    input[i] = rgba[i * 4 + 2]!;
-    input[i + pixels] = rgba[i * 4 + 1]!;
-    input[i + pixels * 2] = rgba[i * 4]!;
+    for (let channel = 0; channel < 3; channel++) input[i + pixels * channel] = rgba[i * 4 + channel]! / 255;
   }
   return input;
 }
@@ -32,41 +24,35 @@ export function overlap(a: Box, b: Box): number {
   return shared / (a.width * a.height + b.width * b.height - shared);
 }
 
-function clampBox(left: number, top: number, right: number, bottom: number, width: number, height: number): Box {
-  const x = Math.max(0, left);
-  const y = Math.max(0, top);
-  return { x, y, width: Math.min(width, right) - x, height: Math.min(height, bottom) - y };
+/** Score of the cat class, or 0 when another class (often a dog) fits better. */
+function catScore(logits: Float32Array): number {
+  const cat = logits[CAT_CLASS]!;
+  return logits.some((logit) => logit > cat) ? 0 : 1 / (1 + Math.exp(-cat));
 }
 
-/** Small dogs also score as cats, only lower than they score as dogs. */
-function looksMostLikeCat(output: Float32Array, classes: number): boolean {
-  const cat = output[classes + CAT_CLASS]!;
-  for (let i = classes; i < classes + CLASS_COUNT; i++) if (output[i]! > cat) return false;
-  return true;
-}
-
-/** Turns the raw YOLOX grid into cat boxes, best score first. */
-export function decodeCats(output: Float32Array, imageWidth: number, imageHeight: number): Detection[] {
-  const scale = letterboxScale(imageWidth, imageHeight);
+/**
+ * Turns the model output into cat boxes, best score first.
+ * `boxes` holds center x, center y, width and height, as fractions of the image.
+ */
+export function decodeCats(logits: Float32Array, boxes: Float32Array, imageWidth: number, imageHeight: number): Detection[] {
   const candidates: Detection[] = [];
-  let offset = 0;
-  for (const stride of STRIDES) {
-    const cells = DETECTOR_SIZE / stride;
-    for (let row = 0; row < cells; row++) {
-      for (let column = 0; column < cells; column++, offset += VALUES_PER_ANCHOR) {
-        const score = output[offset + 4]! * output[offset + 5 + CAT_CLASS]!;
-        if (score < MIN_SCORE || !looksMostLikeCat(output, offset + 5)) continue;
-        const centerX = ((output[offset]! + column) * stride) / scale;
-        const centerY = ((output[offset + 1]! + row) * stride) / scale;
-        const halfWidth = (Math.exp(output[offset + 2]!) * stride) / scale / 2;
-        const halfHeight = (Math.exp(output[offset + 3]!) * stride) / scale / 2;
-        const box = clampBox(
-          centerX - halfWidth, centerY - halfHeight, centerX + halfWidth, centerY + halfHeight,
-          imageWidth, imageHeight,
-        );
-        if (box.width > 0 && box.height > 0) candidates.push({ box, score });
-      }
-    }
+  for (let i = 0; i < boxes.length / 4; i++) {
+    const score = catScore(logits.subarray(i * CLASS_COUNT, (i + 1) * CLASS_COUNT));
+    if (score < MIN_SCORE) continue;
+    const [centerX, centerY, width, height] = boxes.subarray(i * 4, i * 4 + 4) as unknown as [number, number, number, number];
+    const left = Math.max(0, centerX - width / 2);
+    const top = Math.max(0, centerY - height / 2);
+    const right = Math.min(1, centerX + width / 2);
+    const bottom = Math.min(1, centerY + height / 2);
+    candidates.push({
+      score,
+      box: {
+        x: left * imageWidth,
+        y: top * imageHeight,
+        width: (right - left) * imageWidth,
+        height: (bottom - top) * imageHeight,
+      },
+    });
   }
   candidates.sort((a, b) => b.score - a.score);
   const kept: Detection[] = [];

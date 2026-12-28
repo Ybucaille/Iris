@@ -20,7 +20,11 @@ export function useCats() {
 
   return {
     cats: cats ?? [],
-    addCat: (name: string) => change((all) => [...all, { id: crypto.randomUUID(), name, samples: [] }]),
+    addCat: (name: string): string => {
+      const id = crypto.randomUUID();
+      change((all) => [...all, { id, name, samples: [] }]);
+      return id;
+    },
     removeCat: (id: string) => change((all) => all.filter((cat) => cat.id !== id)),
     addSample: (catId: string, sample: Sample) => changeSamples(catId, (samples) => [...samples, sample]),
     removeSample: (catId: string, sampleId: string) =>

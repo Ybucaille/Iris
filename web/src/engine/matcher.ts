@@ -1,7 +1,7 @@
 import type { KnownCat } from './types';
 
-/** Below this similarity, Iris says it does not know the cat. */
-export const MIN_SIMILARITY = 0.6;
+/** Below this similarity, Iris says it does not know the cat. Measured in docs/WEB_DEMO.md. */
+export const MIN_SIMILARITY = 0.57;
 /** Two cats closer than this are too similar to call. */
 export const MIN_LEAD = 0.03;
 const VOTES = 2;
@@ -27,7 +27,7 @@ export function similarity(a: Float32Array, b: Float32Array): number {
 /** Averages the closest photos: one lucky match weighs less, one bad photo does no harm. */
 function scoreCat(cat: KnownCat, embedding: Float32Array): CatScore {
   const closest = cat.samples
-    .map((sample) => similarity(sample.embedding, embedding))
+    .map((sample) => Math.max(similarity(sample.embedding, embedding), similarity(sample.mirrored, embedding)))
     .sort((a, b) => b - a)
     .slice(0, VOTES);
   return { id: cat.id, name: cat.name, similarity: closest.reduce((sum, value) => sum + value, 0) / closest.length };

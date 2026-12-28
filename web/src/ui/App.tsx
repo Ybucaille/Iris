@@ -10,6 +10,10 @@ import { useCats } from './useCats';
 import { useEngine } from './useEngine';
 
 const GOOD_SAMPLE_COUNT = 3;
+const SAMPLE_CATS = [
+  { name: 'Caramel', folder: 'caramel' },
+  { name: 'Ardoise', folder: 'ardoise' },
+];
 
 const area = ({ box }: SeenCat) => box.width * box.height;
 const largest = (cats: SeenCat[]) => cats.reduce((best, cat) => (area(cat) > area(best) ? cat : best));
@@ -49,12 +53,12 @@ export function App() {
     return ++scene.current;
   }
 
-  async function showPhoto(file: File) {
+  async function showPhoto(file: Blob, name = 'cette photo') {
     let image: ImageBitmap;
     try {
       image = await createImageBitmap(file);
     } catch {
-      setNotice(`Impossible de lire ${file.name}. Essaie en JPEG ou en PNG.`);
+      setNotice(`Impossible de lire ${name}. Essaie en JPEG ou en PNG.`);
       return;
     }
     const current = changeScene({
@@ -107,20 +111,30 @@ export function App() {
           problems.push(`Impossible de lire ${name}.`);
           continue;
         }
-        const found = (await engine.analyse(bitmap, { withThumbnails: true })).cats;
+        const found = (await engine.analyse(bitmap, { toLearn: true })).cats;
         if (found.length === 0) {
           problems.push(`Aucun chat trouvé sur ${name}.`);
           continue;
         }
         if (found.length > 1) problems.push(`Plusieurs chats sur ${name} : Iris a gardé le plus grand.`);
-        const { thumbnail, embedding } = largest(found);
-        addSample(catId, { id: crypto.randomUUID(), thumbnail: thumbnail!, embedding });
+        const { thumbnail, embedding, mirrored } = largest(found);
+        addSample(catId, { id: crypto.randomUUID(), thumbnail: thumbnail!, embedding, mirrored: mirrored! });
       }
     } catch (error) {
       problems.push((error as Error).message);
     }
     setNotice(problems.join(' ') || null);
     setLearning(false);
+  }
+
+  /** Lets visitors without a cat at hand try Iris. The last photo of each cat is never learned. */
+  async function trySamples() {
+    const fetchPhoto = async (path: string) => (await fetch(`./samples/${path}.jpg`)).blob();
+    for (const { name, folder } of SAMPLE_CATS) {
+      const photos = await Promise.all([1, 2, 3, 4].map((number) => fetchPhoto(`${folder}/${number}`)));
+      await learn(addCat(name), photos.map((image, index) => ({ name: `la photo ${index + 1}`, image })));
+    }
+    await showPhoto(await fetchPhoto(`${SAMPLE_CATS[0]!.folder}/5`));
   }
 
   function submitCat(event: FormEvent<HTMLFormElement>) {
@@ -140,7 +154,7 @@ export function App() {
     const drop = (event: DragEvent) => {
       event.preventDefault();
       const file = event.dataTransfer?.files[0];
-      if (file) void latestShowPhoto.current(file);
+      if (file) void latestShowPhoto.current(file, file.name);
     };
     addEventListener('dragover', allow);
     addEventListener('drop', drop);
@@ -166,7 +180,7 @@ export function App() {
             {view.kind === 'live'
               ? <button className="primary" onClick={() => changeScene({ kind: 'idle' })}>Fermer la caméra</button>
               : <button className="primary" onClick={openCamera}>Ouvrir la caméra</button>}
-            <PhotoButton onPhotos={([file]) => showPhoto(file!)}>Montrer une photo</PhotoButton>
+            <PhotoButton onPhotos={([file]) => showPhoto(file!, file!.name)}>Montrer une photo</PhotoButton>
             {analysis && (
               <p className="timing">
                 Repérage {Math.round(analysis.detectionMs)} ms
@@ -201,6 +215,11 @@ export function App() {
               <button type="submit">Ajouter</button>
             </div>
           </form>
+          {cats.length === 0 && (
+            <p className="samples">
+              Pas de chat sous la main ? <button className="link" onClick={trySamples}>Essaie avec deux chats d'exemple</button>
+            </p>
+          )}
           <p className="hint" role="status">
             {learning
               ? 'Iris mémorise les photos…'
@@ -208,6 +227,11 @@ export function App() {
           </p>
         </section>
       </main>
+
+      <footer>
+        <a href="https://github.com/Ybucaille/Iris">Code source</a>
+        <span>Photos d'exemple : <a href="https://github.com/google/dreambooth">DreamBooth dataset</a>, CC BY 4.0</span>
+      </footer>
     </div>
   );
 }

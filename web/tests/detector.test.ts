@@ -1,45 +1,45 @@
 import { describe, expect, it } from 'vitest';
-import { DETECTOR_SIZE, decodeCats, overlap, toDetectorInput } from '../src/engine/detector';
+import { decodeCats, overlap, toDetectorInput } from '../src/engine/detector';
 
 const CAT = 15;
 const DOG = 16;
 
-function grid(...anchors: { index: number; classId: number; score: number; size: number }[]): Float32Array {
-  const output = new Float32Array(3549 * 85);
-  for (const { index, classId, score, size } of anchors) {
-    output.set([0.5, 0.5, Math.log(size), Math.log(size), 1], index * 85);
-    output[index * 85 + 5 + classId] = score;
-  }
-  return output;
+interface Candidate {
+  /** Raw model scores by class. 0 means a probability of one half. */
+  logits: Record<number, number>;
+  box: [centerX: number, centerY: number, width: number, height: number];
+}
+
+function decode(candidates: Candidate[], width = 200, height = 100) {
+  const logits = new Float32Array(candidates.length * 80).fill(-10);
+  candidates.forEach((candidate, index) => {
+    for (const [classId, value] of Object.entries(candidate.logits)) logits[index * 80 + Number(classId)] = value;
+  });
+  return decodeCats(logits, new Float32Array(candidates.flatMap(({ box }) => box)), width, height);
 }
 
 describe('decodeCats', () => {
-  it('maps grid cells back to source pixels', () => {
-    // Row 10, column 10 of the stride-8 grid, in an image twice the detector size.
-    const [cat] = decodeCats(grid({ index: 10 * 52 + 10, classId: CAT, score: 0.9, size: 4 }), DETECTOR_SIZE * 2, DETECTOR_SIZE * 2);
-    expect(cat!.score).toBeCloseTo(0.9);
-    expect(cat!.box.x).toBeCloseTo(136);
-    expect(cat!.box.width).toBeCloseTo(64);
+  it('converts boxes to image pixels and keeps them inside the image', () => {
+    const [cat] = decode([{ logits: { [CAT]: 0 }, box: [0.75, 0.5, 1, 0.5] }]);
+    expect(cat!.score).toBeCloseTo(0.5);
+    expect(cat!.box).toEqual({ x: 50, y: 25, width: 150, height: 50 });
   });
 
-  it('ignores other animals and weak detections', () => {
-    const output = grid({ index: 530, classId: DOG, score: 0.9, size: 4 }, { index: 700, classId: CAT, score: 0.2, size: 4 });
-    expect(decodeCats(output, 416, 416)).toEqual([]);
+  it('ignores weak detections', () => {
+    expect(decode([{ logits: { [CAT]: -3 }, box: [0.5, 0.5, 0.2, 0.2] }])).toEqual([]);
   });
 
   it('does not take a dog for a cat', () => {
-    const output = grid({ index: 530, classId: CAT, score: 0.5, size: 4 });
-    output[530 * 85 + 5 + DOG] = 0.7;
-    expect(decodeCats(output, 416, 416)).toEqual([]);
+    expect(decode([{ logits: { [CAT]: 0, [DOG]: 1 }, box: [0.5, 0.5, 0.2, 0.2] }])).toEqual([]);
   });
 
-  it('keeps one box per cat', () => {
-    const output = grid(
-      { index: 530, classId: CAT, score: 0.8, size: 12 },
-      { index: 531, classId: CAT, score: 0.9, size: 12 },
-      { index: 40 * 52 + 40, classId: CAT, score: 0.7, size: 6 },
-    );
-    expect(decodeCats(output, 416, 416).map((cat) => Number(cat.score.toFixed(1)))).toEqual([0.9, 0.7]);
+  it('keeps one box per cat, best first', () => {
+    const cats = decode([
+      { logits: { [CAT]: 0 }, box: [0.3, 0.5, 0.4, 0.4] },
+      { logits: { [CAT]: 1 }, box: [0.31, 0.5, 0.4, 0.4] },
+      { logits: { [CAT]: 0.5 }, box: [0.8, 0.5, 0.2, 0.4] },
+    ]);
+    expect(cats.map((cat) => Math.round(cat.box.x))).toEqual([22, 140]);
   });
 });
 
@@ -50,6 +50,6 @@ it('measures overlap', () => {
   expect(overlap(box, { ...box, x: 20 })).toBe(0);
 });
 
-it('feeds the detector in BGR order', () => {
-  expect([...toDetectorInput(new Uint8ClampedArray([1, 2, 3, 255]))]).toEqual([3, 2, 1]);
+it('splits pixels into colour planes between 0 and 1', () => {
+  expect([...toDetectorInput(new Uint8ClampedArray([255, 0, 0, 255, 0, 255, 0, 255]))]).toEqual([1, 0, 0, 1, 0, 0]);
 });

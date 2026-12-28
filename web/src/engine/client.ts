@@ -34,9 +34,9 @@ export class Engine {
   }
 
   /** Takes ownership of the image. */
-  async analyse(image: ImageBitmap, options: { withThumbnails?: boolean } = {}): Promise<Analysis> {
-    const { withThumbnails = false } = options;
-    return (await this.request({ type: 'analyse', id: this.nextId++, image, withThumbnails }, [image]))!;
+  async analyse(image: ImageBitmap, options: { toLearn?: boolean } = {}): Promise<Analysis> {
+    const { toLearn = false } = options;
+    return (await this.request({ type: 'analyse', id: this.nextId++, image, toLearn }, [image]))!;
   }
 
   private request(message: Request, transfer: Transferable[] = []): Promise<Analysis | null> {

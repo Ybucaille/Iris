@@ -7,7 +7,7 @@ const vector = (...values: number[]) => normalize(new Float32Array(values));
 const cat = (name: string, ...embeddings: Float32Array[]): KnownCat => ({
   id: name,
   name,
-  samples: embeddings.map((embedding, index) => ({ id: String(index), embedding, thumbnail: new Blob() })),
+  samples: embeddings.map((embedding, index) => ({ id: String(index), embedding, mirrored: embedding, thumbnail: new Blob() })),
 });
 
 describe('identify', () => {
