@@ -3,13 +3,15 @@ import type { FormEvent } from 'react';
 import { identify } from '../engine/matcher';
 import type { Analysis, SeenCat } from '../engine/types';
 import { CatCard } from './CatCard';
+import { Example } from './Example';
+import { Icon } from './Icon';
 import { PhotoButton } from './PhotoButton';
 import { Stage } from './Stage';
 import type { View } from './Stage';
+import { Status } from './Status';
 import { useCats } from './useCats';
 import { useEngine } from './useEngine';
 
-const GOOD_SAMPLE_COUNT = 3;
 const SAMPLE_CATS = [
   { name: 'Caramel', folder: 'caramel' },
   { name: 'Ardoise', folder: 'ardoise' },
@@ -24,7 +26,7 @@ export function App() {
   const [view, setView] = useState<View>({ kind: 'idle' });
   const [analysis, setAnalysis] = useState<Analysis | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
-  const [learning, setLearning] = useState(false);
+  const [learningId, setLearningId] = useState<string | null>(null);
   const video = useRef<HTMLVideoElement>(null);
   const stream = useRef<MediaStream | null>(null);
   // Incremented each time the stage changes, so that late results are dropped.
@@ -100,7 +102,7 @@ export function App() {
   }
 
   async function learn(catId: string, sources: { name: string; image: ImageBitmapSource }[]) {
-    setLearning(true);
+    setLearningId(catId);
     setNotice(null);
     const problems: string[] = [];
     try {
@@ -124,7 +126,7 @@ export function App() {
       problems.push((error as Error).message);
     }
     setNotice(problems.join(' ') || null);
-    setLearning(false);
+    setLearningId(null);
   }
 
   /** Lets visitors without a cat at hand try Iris. The last photo of each cat is never learned. */
@@ -164,74 +166,54 @@ export function App() {
     };
   }, []);
 
-  const needsPhotos = cats.find((cat) => cat.samples.length < GOOD_SAMPLE_COUNT);
-
   return (
-    <div className="page">
-      <header>
-        <h1>Iris reconnaît ton chat</h1>
-        <p>Présente-lui tes chats avec quelques photos, puis montre-lui quelqu'un. Tout se passe dans ton navigateur : aucune image n'est envoyée.</p>
-      </header>
+    <div className="app">
+      <h1>Iris reconnaît ton chat</h1>
 
-      <main>
-        <section className="viewer" aria-label="Ce que voit Iris">
-          <Stage view={view} engine={engineState} video={video} sightings={sightings} />
-          <div className="toolbar">
-            {view.kind === 'live'
-              ? <button className="primary" onClick={() => changeScene({ kind: 'idle' })}>Fermer la caméra</button>
-              : <button className="primary" onClick={openCamera}>Ouvrir la caméra</button>}
-            <PhotoButton onPhotos={([file]) => showPhoto(file!, file!.name)}>Montrer une photo</PhotoButton>
-            {analysis && (
-              <p className="timing">
-                Repérage {Math.round(analysis.detectionMs)} ms
-                {analysis.cats.length > 0 && <>, reconnaissance {Math.round(analysis.embeddingMs)} ms</>}
-              </p>
-            )}
-          </div>
-          {notice && <p className="notice" role="alert">{notice}</p>}
-        </section>
-
-        <section className="cats" aria-labelledby="cats-title">
-          <h2 id="cats-title">Les chats qu'elle connaît</h2>
-          <ul>
-            {cats.map((cat) => (
-              <CatCard
-                key={cat.id}
-                cat={cat}
-                similarity={mainVerdict?.scores.find((score) => score.id === cat.id)?.similarity}
-                recognised={mainVerdict?.kind === 'known' && mainVerdict.best.id === cat.id}
-                canCapture={view.kind === 'live'}
-                onPhotos={(files) => learn(cat.id, files.map((file) => ({ name: file.name, image: file })))}
-                onCapture={() => learn(cat.id, [{ name: "l'image de la caméra", image: video.current! }])}
-                onRemove={() => removeCat(cat.id)}
-                onRemoveSample={(sampleId) => removeSample(cat.id, sampleId)}
-              />
-            ))}
-          </ul>
-          <form onSubmit={submitCat}>
-            <label htmlFor="cat-name">{cats.length === 0 ? 'Comment s\'appelle ton chat ?' : 'Un autre chat ?'}</label>
-            <div>
-              <input id="cat-name" name="name" maxLength={30} autoComplete="off" placeholder="Son nom" />
-              <button type="submit">Ajouter</button>
-            </div>
-          </form>
-          {cats.length === 0 && (
-            <p className="samples">
-              Pas de chat sous la main ? <button className="link" onClick={trySamples}>Essaie avec deux chats d'exemple</button>
-            </p>
-          )}
-          <p className="hint" role="status">
-            {learning
-              ? 'Iris mémorise les photos…'
-              : needsPhotos && `Ajoute au moins ${GOOD_SAMPLE_COUNT} photos de ${needsPhotos.name}, sous des angles différents.`}
-          </p>
-        </section>
+      <main aria-label="Ce que voit Iris">
+        <Stage view={view} video={video} sightings={sightings}>
+          <Example />
+        </Stage>
+        <Status engine={engineState} catCount={analysis && analysis.cats.length} />
+        {notice && <p className="notice" role="alert">{notice}</p>}
+        <div className="toolbar">
+          {view.kind === 'live'
+            ? <button onClick={() => changeScene({ kind: 'idle' })}><Icon name="close" />Fermer</button>
+            : <button onClick={openCamera}><Icon name="camera" />Caméra</button>}
+          <PhotoButton onPhotos={([file]) => showPhoto(file!, file!.name)}><Icon name="photo" />Photo</PhotoButton>
+          {cats.length === 0 && <button onClick={trySamples}>Essayer avec Caramel</button>}
+        </div>
       </main>
 
-      <footer>
-        <a href="https://github.com/Ybucaille/Iris">Code source</a>
-        <span>Photos d'exemple : <a href="https://github.com/google/dreambooth">DreamBooth dataset</a>, CC BY 4.0</span>
-      </footer>
+      <section aria-label="Les chats qu'Iris connaît">
+        <ul>
+          {cats.map((cat) => (
+            <CatCard
+              key={cat.id}
+              cat={cat}
+              similarity={mainVerdict?.scores.find((score) => score.id === cat.id)?.similarity}
+              recognised={mainVerdict?.kind === 'known' && mainVerdict.best.id === cat.id}
+              learning={learningId === cat.id}
+              canCapture={view.kind === 'live'}
+              onPhotos={(files) => learn(cat.id, files.map((file) => ({ name: file.name, image: file })))}
+              onCapture={() => learn(cat.id, [{ name: "l'image de la caméra", image: video.current! }])}
+              onRemove={() => removeCat(cat.id)}
+              onRemoveSample={(sampleId) => removeSample(cat.id, sampleId)}
+            />
+          ))}
+        </ul>
+        <form onSubmit={submitCat}>
+          <input
+            name="name"
+            maxLength={30}
+            autoComplete="off"
+            placeholder={cats.length === 0 ? 'Nom de ton chat' : 'Un autre chat'}
+            aria-label="Nom du chat à ajouter"
+          />
+          <button type="submit" aria-label="Ajouter ce chat" title="Ajouter"><Icon name="plus" /></button>
+        </form>
+        <a href="https://github.com/Ybucaille/Iris">GitHub</a>
+      </section>
     </div>
   );
 }

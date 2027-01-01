@@ -1,8 +1,7 @@
-import type { RefObject } from 'react';
+import type { ReactNode, RefObject } from 'react';
 import type { Verdict } from '../engine/matcher';
 import type { Box } from '../engine/types';
-import { Eye } from './Eye';
-import type { EngineState } from './useEngine';
+import { Frame } from './Frame';
 
 export type View =
   | { kind: 'idle' }
@@ -16,10 +15,11 @@ export interface Sighting {
 
 interface Props {
   view: View;
-  engine: EngineState;
   video: RefObject<HTMLVideoElement | null>;
   /** Null while the image is still being analysed. */
   sightings: Sighting[] | null;
+  /** Shown until there is something to look at. */
+  children: ReactNode;
 }
 
 function label(verdict: Verdict): string {
@@ -28,21 +28,11 @@ function label(verdict: Verdict): string {
   return 'Chat inconnu';
 }
 
-function status(engine: EngineState, sightings: Sighting[] | null): string | null {
-  if (engine.kind === 'loading') return `Iris ouvre l'œil… ${Math.round(engine.progress * 100)} %`;
-  if (engine.kind === 'failed') return `Iris n'a pas pu démarrer. ${engine.message}`;
-  if (!sightings) return 'Iris regarde…';
-  return sightings.length === 0 ? 'Aucun chat en vue' : null;
-}
-
-export function Stage({ view, engine, video, sightings }: Props) {
+export function Stage({ view, video, sightings, children }: Props) {
   const idle = view.kind === 'idle';
-  const openness = engine.kind === 'loading' ? engine.progress * 0.8 : engine.kind === 'ready' ? 0.8 : 0;
-  const message = idle && (engine.kind === 'asleep' || engine.kind === 'ready') ? null : status(engine, sightings);
-
   return (
     <div className="stage">
-      {idle && <Eye openness={openness} />}
+      {idle && children}
       <div
         className="media"
         hidden={idle}
@@ -52,21 +42,17 @@ export function Stage({ view, engine, video, sightings }: Props) {
         {view.kind === 'photo' && <img src={view.url} alt="Photo montrée à Iris" />}
         {!idle &&
           sightings?.map(({ box, verdict }, index) => (
-            <div
+            <Frame
               key={index}
-              className={`sighting ${verdict.kind}`}
-              style={{
-                left: `${(box.x / view.width) * 100}%`,
-                top: `${(box.y / view.height) * 100}%`,
-                width: `${(box.width / view.width) * 100}%`,
-                height: `${(box.height / view.height) * 100}%`,
-              }}
-            >
-              <span>{label(verdict)}</span>
-            </div>
+              known={verdict.kind === 'known'}
+              label={label(verdict)}
+              left={box.x / view.width}
+              top={box.y / view.height}
+              width={box.width / view.width}
+              height={box.height / view.height}
+            />
           ))}
       </div>
-      <p className="stage-status" role="status">{message}</p>
     </div>
   );
 }

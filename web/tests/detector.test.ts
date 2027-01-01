@@ -46,7 +46,8 @@ describe('decodeCats', () => {
 it('measures overlap', () => {
   const box = { x: 0, y: 0, width: 10, height: 10 };
   expect(overlap(box, box)).toBe(1);
-  expect(overlap(box, { ...box, x: 5 })).toBeCloseTo(1 / 3);
+  expect(overlap(box, { ...box, x: 5 })).toBe(0.5);
+  expect(overlap(box, { x: 2, y: 2, width: 4, height: 4 })).toBe(1);
   expect(overlap(box, { ...box, x: 20 })).toBe(0);
 });
 

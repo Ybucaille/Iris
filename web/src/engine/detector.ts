@@ -1,11 +1,11 @@
 import type { Box, Detection } from './types';
 
-/** D-FINE was trained at 640. 384 is twice as fast and finds nearly as many cats (see docs/WEB_DEMO.md). */
-export const DETECTOR_SIZE = 384;
+/** D-FINE was trained at 640. 512 is faster and frames cats nearly as well (see docs/WEB_DEMO.md). */
+export const DETECTOR_SIZE = 512;
 const CLASS_COUNT = 80; // COCO
 const CAT_CLASS = 15;
 const MIN_SCORE = 0.2;
-const MAX_OVERLAP = 0.45;
+const MAX_OVERLAP = 0.6;
 
 export function toDetectorInput(rgba: Uint8ClampedArray): Float32Array {
   const pixels = rgba.length / 4;
@@ -16,12 +16,12 @@ export function toDetectorInput(rgba: Uint8ClampedArray): Float32Array {
   return input;
 }
 
+/** Share of the smaller box covered by the other one: a cat's head lies entirely inside its full body. */
 export function overlap(a: Box, b: Box): number {
   const width = Math.min(a.x + a.width, b.x + b.width) - Math.max(a.x, b.x);
   const height = Math.min(a.y + a.height, b.y + b.height) - Math.max(a.y, b.y);
   if (width <= 0 || height <= 0) return 0;
-  const shared = width * height;
-  return shared / (a.width * a.height + b.width * b.height - shared);
+  return (width * height) / Math.min(a.width * a.height, b.width * b.height);
 }
 
 /** Score of the cat class, or 0 when another class (often a dog) fits better. */

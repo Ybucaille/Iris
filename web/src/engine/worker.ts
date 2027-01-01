@@ -59,8 +59,12 @@ async function embed(image: ImageBitmap, box: Box, mirrored = false): Promise<Fl
 }
 
 function thumbnail(image: ImageBitmap, box: Box): Promise<Blob> {
+  const region = squareAround(box);
+  const side = Math.min(region.width, image.width, image.height);
+  const x = Math.min(Math.max(0, region.x), image.width - side);
+  const y = Math.min(Math.max(0, region.y), image.height - side);
   const canvas = context(THUMBNAIL_SIZE);
-  drawCrop(canvas, image, box, THUMBNAIL_SIZE);
+  canvas.drawImage(image, x, y, side, side, 0, 0, THUMBNAIL_SIZE, THUMBNAIL_SIZE);
   return canvas.canvas.convertToBlob({ type: 'image/jpeg', quality: 0.85 });
 }
 
