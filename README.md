@@ -2,9 +2,11 @@
 
 **Iris reconnaît ton chat parmi les autres.** Donne-lui trois ou quatre photos, puis montre-lui une image ou ouvre la caméra : elle repère les chats, nomme ceux qu'elle connaît et le dit quand elle n'en a jamais vu un.
 
+**[Essayer la démo](https://ybucaille.github.io/Iris/)**
+
 Tout tourne dans le navigateur. Il n'y a ni serveur, ni compte, ni photo envoyée quelque part.
 
-![Iris reconnaît Caramel, un chat roux, à partir de quatre photos](docs/demo.jpg)
+[![Iris reconnaît Caramel, un chat roux, à partir de quatre photos](docs/demo.jpg)](https://ybucaille.github.io/Iris/)
 
 ## Essayer en local
 
@@ -39,9 +41,13 @@ L'application Python est toujours dans le dépôt : [docs/PYTHON_APP.md](docs/PY
 
 ## Mise en ligne
 
-`.github/workflows/web.yml` teste et construit la démo à chaque pull request. Sur `main`, il la publie sur GitHub Pages dès que le dépôt est public et que la source Pages est réglée sur « GitHub Actions ».
+`.github/workflows/web.yml` teste et construit la démo à chaque pull request, puis la publie sur GitHub Pages à chaque changement de `main`.
 
 ## Crédits
 
 - Photos d'exemple : [DreamBooth dataset](https://github.com/google/dreambooth), CC BY 4.0, recadrées et réduites.
 - D-FINE et DINOv2 : licence Apache 2.0.
+
+## Licence
+
+Le code d'Iris est sous [licence MIT](LICENSE). Les modèles et les photos d'exemple gardent leur propre licence, indiquée ci-dessus. L'application Python dépend d'Ultralytics YOLO, sous licence AGPL-3.0.
