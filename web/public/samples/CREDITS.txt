@@ -1,0 +1,2 @@
+Example photos: DreamBooth dataset, Google (https://github.com/google/dreambooth), CC BY 4.0.
+Cropped and resized.

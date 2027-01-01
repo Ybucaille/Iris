@@ -1,170 +1,47 @@
-# Cats Identifier v2
+# Iris
 
-Reconstruction propre du projet historique **Cats Identifier**. Cette version conserve l'idée originale (caméra navigateur → détection de chat → identification) tout en séparant le cœur ML, Flask, le dataset, l'entraînement et les artefacts de modèles.
+**Iris reconnaît ton chat parmi les autres.** Donne-lui trois ou quatre photos, puis montre-lui une image ou ouvre la caméra : elle repère les chats, nomme ceux qu'elle connaît et le dit quand elle n'en a jamais vu un.
 
-## Principes
+Tout tourne dans le navigateur. Il n'y a ni serveur, ni compte, ni photo envoyée quelque part.
 
-- une seule source de vérité pour le mapping des classes ;
-- aucun poids ML versionné dans Git ;
-- détection et identification séparées ;
-- le classifier peut recevoir directement un crop (préparation à Nexus Vision) ;
-- les prédictions automatiques ne deviennent jamais directement des vérités d'entraînement ;
-- train / validation / test sont séparés par un manifeste déterministe ;
-- entraînement → candidate → évaluation → promotion explicite ;
-- un seul `ModelRuntime` possède le modèle actif et assure le hot reload ;
-- Flask est un adaptateur, pas le cœur du projet.
+![Iris reconnaît Caramel, un chat roux, à partir de quatre photos](docs/demo.jpg)
 
-## Modèles historiques reconnus
+## Essayer en local
 
-Les checkpoints fournis avec l'ancien projet ont été inspectés lors de la reconstruction :
-
-- `cats_identifier.pth` : `torchvision.models.resnet18`, tête `3 × 512`, ancien classifier d'identité ;
-- `best_model.pth` et `last_model.pth` : `torchvision.models.detection.fasterrcnn_resnet50_fpn`, tête de classification à 4 sorties (background + 3 classes). Ces checkpoints ne contiennent **aucun nom de classe**, donc leur mapping ne doit jamais être deviné.
-
-Les poids ne sont volontairement **pas inclus** dans cette archive.
-
-### Installation du classifier historique
-
-Copier :
-
-```text
-cats_identifier.pth
-→ models/legacy/cats_identifier.pth
-```
-
-La metadata correspondante est déjà fournie :
-
-```text
-models/legacy/cats_identifier.metadata.json
-```
-
-Le checkpoint `cats_identifier.pth` fourni correspond au chemin v1, qui utilisait explicitement :
-
-```text
-mao      = 0
-pupuce   = 1
-anthares = 2
-```
-
-La v1.2 a ensuite introduit un autre mapping (`anthares=0, mao=1, pupuce=2`) pour `cats_identifier_last.pth`. Ce second checkpoint n'a pas été fourni ; sa metadata est donc conservée séparément comme exemple et ne doit pas être appliquée au modèle v1.
-
-### Détecteur YOLO
-
-Copier `yolo11n.pt` vers :
-
-```text
-models/detectors/yolo11n.pt
-```
-
-Aucun téléchargement silencieux n'est effectué par Cats Identifier v2.
-
-### Gros checkpoints Faster R-CNN
-
-Ils peuvent être inspectés avec :
+Il faut Node.js 22 ou plus récent.
 
 ```bash
-cats-id inspect-checkpoint /chemin/vers/best_model.pth
+cd web
+npm install
+npm run models   # télécharge les deux modèles (29 Mo)
+npm run dev
 ```
 
-Une metadata avec mapping explicite doit être fournie avant de les utiliser. La v2 garde le pipeline deux étapes comme baseline migrable vers Nexus Vision ; l'ancien Faster R-CNN est traité comme backend legacy optionnel et non comme vérité implicite.
+Pas de chat sous la main ? La page propose deux chats d'exemple.
 
-## Installation
+## Comment ça marche
 
-```bash
-python -m venv .venv
-source .venv/bin/activate
-pip install -e '.[dev]'
-```
+1. **Repérer.** [D-FINE nano](https://huggingface.co/onnx-community/dfine_n_coco-ONNX) trouve les chats dans l'image.
+2. **Décrire.** [DINOv2 small](https://huggingface.co/onnx-community/dinov2-small) transforme chaque chat en une empreinte de 384 nombres.
+3. **Comparer.** L'empreinte est comparée à celles des photos déjà apprises. Trop loin de toutes, c'est un chat inconnu. Trop proche de deux chats, Iris hésite et le dit.
 
-## Lancer l'application
+Apprendre un chat revient à enregistrer quelques empreintes : il n'y a aucun entraînement, et c'est immédiat.
 
-```bash
-cats-id serve
-```
+Les modèles tournent dans un Web Worker avec ONNX Runtime (WebAssembly). L'interface est en React et TypeScript. Les chats appris sont gardés dans IndexedDB, sur l'appareil.
 
-Puis ouvrir `http://127.0.0.1:5050`.
+Sur un petit test de six chats, Iris n'en a confondu aucun. Les mesures, leurs limites et les choix techniques sont dans [docs/WEB_DEMO.md](docs/WEB_DEMO.md).
 
-Pour une caméra navigateur depuis une autre machine du LAN, `getUserMedia()` requiert généralement un contexte sécurisé. Utiliser un reverse proxy HTTPS ou lancer Flask avec un certificat via les variables `CATS_TLS_CERT` et `CATS_TLS_KEY`.
+## D'où vient le projet
 
-## Workflow données
+Iris a commencé comme une application Flask qui ne connaissait que trois chats : Mao, Pupuce et Anthares. En ajouter un quatrième demandait de réentraîner le modèle. La version web garde l'idée de départ (repérer, puis identifier) et remplace le classifieur figé par une comparaison d'empreintes, ce qui la fait marcher avec n'importe quel chat.
 
-### Annotation humaine
+L'application Python est toujours dans le dépôt : [docs/PYTHON_APP.md](docs/PYTHON_APP.md).
 
-Une image ajoutée manuellement passe d'abord par le détecteur de chat. Le **crop** est stocké dans :
+## Mise en ligne
 
-```text
-data/approved/<identité>/
-```
+`.github/workflows/web.yml` teste et construit la démo à chaque pull request. Sur `main`, il la publie sur GitHub Pages dès que le dépôt est public et que la source Pages est réglée sur « GitHub Actions ».
 
-Ainsi l'entraînement voit le même type d'entrée que l'inférence.
+## Crédits
 
-### Prédiction automatique
-
-Lorsqu'elle est activée, une prédiction suffisamment confiante est enregistrée dans :
-
-```text
-data/candidates/
-```
-
-avec une sidecar JSON contenant le label proposé, la confiance et la provenance. Elle n'entre pas dans l'entraînement tant qu'elle n'est pas approuvée.
-
-```bash
-cats-id candidates list
-cats-id candidates approve <sample_id> --label mao
-cats-id candidates reject <sample_id>
-```
-
-## Split déterministe
-
-```bash
-cats-id dataset split --seed 2026
-```
-
-Produit un manifeste versionné dans `data/splits/`. Le manifeste est stratifié par classe et garantit qu'un même fichier n'appartient qu'à un seul split.
-
-> Pour de futures captures en rafale, préférer également un `capture_session_id` et splitter par session afin d'éviter que des frames presque identiques ne soient distribuées entre train et test.
-
-## Entraînement
-
-Le chemin recommandé est une continuité depuis un modèle actif/importé :
-
-```bash
-cats-id train --epochs 5 --batch-size 16 --lr 0.0003
-```
-
-La sortie est un **candidate artifact** dans `artifacts/training-runs/<run_id>/`. Elle ne remplace jamais le modèle actif automatiquement.
-
-## Évaluation et promotion
-
-```bash
-cats-id evaluate <run_id>
-cats-id promote <run_id>
-```
-
-La promotion vérifie les gates enregistrées dans `evaluation.json` puis modifie atomiquement `artifacts/models/active.json`. Un reload explicite ou le redémarrage de l'application applique la nouvelle version.
-
-Le jeu `validation` sert aux décisions de promotion. Le jeu `test` reste destiné au reporting final/ponctuel afin d'éviter de l'utiliser en boucle comme outil de sélection.
-
-## Tests
-
-```bash
-pytest
-```
-
-Les tests unitaires n'ont pas besoin de poids ML.
-
-## Structure
-
-```text
-src/cats_identifier/
-├── core/       # détection, classification, runtime, pipeline
-├── data/       # samples + splits
-├── training/   # train, evaluate, promotion
-├── web/        # adaptateur Flask
-├── artifacts.py
-├── config.py
-├── metadata.py
-└── cli.py
-```
-
-Le document original de procédure est conservé dans `docs/`.
+- Photos d'exemple : [DreamBooth dataset](https://github.com/google/dreambooth), CC BY 4.0, recadrées et réduites.
+- D-FINE et DINOv2 : licence Apache 2.0.
