@@ -26,7 +26,7 @@ Le seuil de ressemblance (0,57) vient de la même collection de photos : un chat
 | YOLOX nano (seuil 0,25) | 3,7 Mo | 74 | 4 | | 32 ms |
 | YOLOX tiny (seuil 0,25) | 20 Mo | 76 | 3 | | 71 ms |
 | D-FINE nano, 640 px (seuil 0,20) | 4,5 Mo | 79 | 3 | 0,86 | 141 ms |
-| **D-FINE nano, 512 px (seuil 0,20)** | **4,5 Mo** | **77** | **3** | **0,84** | **99 ms** |
+| **D-FINE nano, 512 px (seuil 0,25)** | **4,5 Mo** | **77** | **2** | **0,84** | **99 ms** |
 | D-FINE nano, 384 px (seuil 0,20) | 4,5 Mo | 76 | 2 | 0,68 | 67 ms |
 
 La précision du cadre est son recouvrement moyen avec celui de D-FINE non compressé à 640 px (1 = identique). À 384 px, le cadre coupe souvent les oreilles ou le corps.

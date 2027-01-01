@@ -1,23 +1,21 @@
+import type { Box } from '../engine/types';
+
 interface Props {
-  label: string;
+  /** In screen pixels. */
+  box: Box;
   known: boolean;
-  /** Position and size, as fractions of the image. */
-  left: number;
-  top: number;
-  width: number;
-  height: number;
+  label?: string;
 }
 
-const percent = (fraction: number) => `${fraction * 100}%`;
-
-/** Frame drawn around a cat, with its name. */
-export function Frame({ label, known, left, top, width, height }: Props) {
+/** Viewfinder corners around a cat. */
+export function Frame({ box, known, label }: Props) {
   return (
     <div
       className={known ? 'frame known' : 'frame'}
-      style={{ left: percent(left), top: percent(top), width: percent(width), height: percent(height) }}
+      style={{ left: box.x, top: box.y, width: box.width, height: box.height }}
     >
-      <span>{label}</span>
+      <i /><i /><i /><i />
+      {label && <span>{label}</span>}
     </div>
   );
 }

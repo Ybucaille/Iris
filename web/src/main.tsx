@@ -1,4 +1,4 @@
-import '@fontsource-variable/gabarito';
+import '@fontsource-variable/manrope';
 import { createRoot } from 'react-dom/client';
 import { App } from './ui/App';
 import './ui/style.css';

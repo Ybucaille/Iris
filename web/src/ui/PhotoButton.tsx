@@ -1,17 +1,14 @@
-import type { ReactNode } from 'react';
+import { Icon } from './Icon';
 
 interface Props {
-  children: ReactNode;
-  /** Name read by screen readers, for buttons that only show an icon. */
-  label?: string;
+  label: string;
   multiple?: boolean;
-  className?: string;
   onPhotos: (files: File[]) => void;
 }
 
-export function PhotoButton({ children, label, multiple, className = 'button', onPhotos }: Props) {
+export function PhotoButton({ label, multiple, onPhotos }: Props) {
   return (
-    <label className={className} title={label}>
+    <label className="tile" title={label}>
       <input
         type="file"
         accept="image/*"
@@ -23,7 +20,7 @@ export function PhotoButton({ children, label, multiple, className = 'button', o
           if (files.length > 0) onPhotos(files);
         }}
       />
-      {children}
+      <Icon name="photo" />
     </label>
   );
 }

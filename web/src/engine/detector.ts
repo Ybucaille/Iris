@@ -4,7 +4,7 @@ import type { Box, Detection } from './types';
 export const DETECTOR_SIZE = 512;
 const CLASS_COUNT = 80; // COCO
 const CAT_CLASS = 15;
-const MIN_SCORE = 0.2;
+const MIN_SCORE = 0.25;
 const MAX_OVERLAP = 0.6;
 
 export function toDetectorInput(rgba: Uint8ClampedArray): Float32Array {

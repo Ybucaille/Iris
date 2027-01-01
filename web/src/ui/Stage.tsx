@@ -1,12 +1,11 @@
-import type { ReactNode, RefObject } from 'react';
+import type { RefObject } from 'react';
 import type { Verdict } from '../engine/matcher';
 import type { Box } from '../engine/types';
 import { Frame } from './Frame';
+import { around, fill, frameOnScreen, zoomOn } from './layout';
+import { useScreenSize } from './useScreenSize';
 
-export type View =
-  | { kind: 'idle' }
-  | { kind: 'photo'; url: string; width: number; height: number }
-  | { kind: 'live'; width: number; height: number };
+export type View = { width: number; height: number } & ({ kind: 'photo'; url: string } | { kind: 'live' });
 
 export interface Sighting {
   box: Box;
@@ -16,43 +15,38 @@ export interface Sighting {
 interface Props {
   view: View;
   video: RefObject<HTMLVideoElement | null>;
-  /** Null while the image is still being analysed. */
-  sightings: Sighting[] | null;
-  /** Shown until there is something to look at. */
-  children: ReactNode;
+  sightings: Sighting[];
 }
 
-function label(verdict: Verdict): string {
+export function nameOf(verdict: Verdict): string {
   if (verdict.kind === 'known') return verdict.best.name;
   if (verdict.kind === 'unsure') return `${verdict.best.name} ou ${verdict.rival.name} ?`;
-  return 'Chat inconnu';
+  return 'Inconnu';
 }
 
-export function Stage({ view, video, sightings, children }: Props) {
-  const idle = view.kind === 'idle';
+/** The photo or the camera, edge to edge. */
+export function Stage({ view, video, sightings }: Props) {
+  const screen = useScreenSize();
+  const cats = sightings.length > 0 ? around(sightings.map((sighting) => sighting.box)) : null;
+  const placed = view.kind === 'live' ? fill(view, screen) : zoomOn(cats, view, screen);
+
   return (
-    <div className="stage">
-      {idle && children}
-      <div
-        className="media"
-        hidden={idle}
-        style={idle ? undefined : { '--ratio': view.width / view.height } as React.CSSProperties}
-      >
+    <div className={`stage ${view.kind}`}>
+      {view.kind === 'photo' && <img key={view.url} className="backdrop" src={view.url} alt="" />}
+      <div className="media" style={{ left: placed.x, top: placed.y, width: placed.width, height: placed.height }}>
         <video ref={video} hidden={view.kind !== 'live'} playsInline muted />
-        {view.kind === 'photo' && <img src={view.url} alt="Photo montrée à Iris" />}
-        {!idle &&
-          sightings?.map(({ box, verdict }, index) => (
-            <Frame
-              key={index}
-              known={verdict.kind === 'known'}
-              label={label(verdict)}
-              left={box.x / view.width}
-              top={box.y / view.height}
-              width={box.width / view.width}
-              height={box.height / view.height}
-            />
-          ))}
+        {view.kind === 'photo' && <img src={view.url} alt="Ce que voit Iris" />}
       </div>
+      <div className="shade" />
+      {sightings.map(({ box, verdict }, index) => (
+        <Frame
+          key={index}
+          box={frameOnScreen(box, view, placed, screen)}
+          known={verdict.kind === 'known'}
+          // A single cat is named in large type by the title instead.
+          label={sightings.length > 1 ? nameOf(verdict) : undefined}
+        />
+      ))}
     </div>
   );
 }

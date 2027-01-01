@@ -1,14 +1,11 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import type { FormEvent } from 'react';
 import { identify } from '../engine/matcher';
 import type { Analysis, SeenCat } from '../engine/types';
-import { CatCard } from './CatCard';
-import { Example } from './Example';
+import { CatsDock } from './CatsDock';
 import { Icon } from './Icon';
-import { PhotoButton } from './PhotoButton';
-import { Stage } from './Stage';
-import type { View } from './Stage';
-import { Status } from './Status';
+import { LearnDock } from './LearnDock';
+import { Stage, nameOf } from './Stage';
+import type { Sighting, View } from './Stage';
 import { useCats } from './useCats';
 import { useEngine } from './useEngine';
 
@@ -16,24 +13,41 @@ const SAMPLE_CATS = [
   { name: 'Caramel', folder: 'caramel' },
   { name: 'Ardoise', folder: 'ardoise' },
 ];
+/** Shown on arrival, with the place where Iris finds the cat. */
+const WELCOME: View = { kind: 'photo', url: './samples/caramel/5.jpg', width: 900, height: 900 };
+const WELCOME_SIGHTING: Sighting = {
+  box: { x: 166, y: 51, width: 606, height: 843 },
+  verdict: { kind: 'unknown', scores: [] },
+};
+
+interface Source {
+  name: string;
+  image: ImageBitmapSource;
+}
 
 const area = ({ box }: SeenCat) => box.width * box.height;
 const largest = (cats: SeenCat[]) => cats.reduce((best, cat) => (area(cat) > area(best) ? cat : best));
 
 export function App() {
-  const { cats, addCat, removeCat, addSample, removeSample } = useCats();
+  const { cats, addCat, renameCat, removeCat, addSample, removeSample } = useCats();
   const { state: engineState, wake } = useEngine();
-  const [view, setView] = useState<View>({ kind: 'idle' });
+  const [view, setView] = useState<View>(WELCOME);
   const [analysis, setAnalysis] = useState<Analysis | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [learningId, setLearningId] = useState<string | null>(null);
+  const [pending, setPending] = useState(0);
   const video = useRef<HTMLVideoElement>(null);
   const stream = useRef<MediaStream | null>(null);
+  const shownPhoto = useRef<Blob | null>(null);
   // Incremented each time the stage changes, so that late results are dropped.
   const scene = useRef(0);
 
+  const welcoming = view === WELCOME;
+  const live = view.kind === 'live';
+  const learningCat = cats.find((cat) => cat.id === learningId);
+
   const sightings = useMemo(
-    () => analysis && analysis.cats.map(({ box, embedding }) => ({ box, verdict: identify(embedding, cats) })),
+    () => analysis?.cats.map(({ box, embedding }) => ({ box, verdict: identify(embedding, cats) })) ?? [],
     [analysis, cats],
   );
   const mainVerdict = useMemo(
@@ -46,26 +60,28 @@ export function App() {
     stream.current = null;
   }
 
-  function changeScene(next: View): number {
-    if (view.kind === 'photo') URL.revokeObjectURL(view.url);
+  function changeScene(next: View, photo: Blob | null = null): number {
+    if (view.kind === 'photo' && view !== WELCOME) URL.revokeObjectURL(view.url);
     if (next.kind !== 'live') stopCamera();
+    shownPhoto.current = photo;
     setView(next);
     setAnalysis(null);
     setNotice(null);
     return ++scene.current;
   }
 
-  async function showPhoto(file: Blob, name = 'cette photo') {
+  async function showPhoto(photo: Blob) {
     let image: ImageBitmap;
     try {
-      image = await createImageBitmap(file);
+      image = await createImageBitmap(photo);
     } catch {
-      setNotice(`Impossible de lire ${name}. Essaie en JPEG ou en PNG.`);
+      setNotice('Photo illisible. Essaie en JPEG ou en PNG.');
       return;
     }
-    const current = changeScene({
-      kind: 'photo', url: URL.createObjectURL(file), width: image.width, height: image.height,
-    });
+    const current = changeScene(
+      { kind: 'photo', url: URL.createObjectURL(photo), width: image.width, height: image.height },
+      photo,
+    );
     try {
       const engine = await wake();
       const result = await engine.analyse(image);
@@ -77,11 +93,13 @@ export function App() {
 
   async function openCamera() {
     try {
-      const opened = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' } });
+      const opened = await navigator.mediaDevices.getUserMedia({
+        video: { facingMode: 'environment', width: { ideal: 1280 } },
+      });
       stopCamera(); // In case the button was pressed twice.
       stream.current = opened;
     } catch {
-      setNotice("La caméra n'est pas accessible. Vérifie l'autorisation du navigateur, ou montre une photo.");
+      setNotice('Caméra bloquée. Autorise-la dans ton navigateur.');
       return;
     }
     const element = video.current!;
@@ -101,31 +119,41 @@ export function App() {
     }
   }
 
-  async function learn(catId: string, sources: { name: string; image: ImageBitmapSource }[]) {
-    setLearningId(catId);
+  async function learn(catId: string, sources: Source[]) {
+    setPending((count) => count + sources.length);
     setNotice(null);
     const problems: string[] = [];
-    try {
-      const engine = await wake();
-      for (const { name, image } of sources) {
-        const bitmap = await createImageBitmap(image).catch(() => null);
-        if (!bitmap) {
-          problems.push(`Impossible de lire ${name}.`);
-          continue;
-        }
+    for (const { name, image } of sources) {
+      try {
+        const bitmap = await createImageBitmap(image);
+        const engine = await wake();
         const found = (await engine.analyse(bitmap, { toLearn: true })).cats;
-        if (found.length === 0) {
-          problems.push(`Aucun chat trouvé sur ${name}.`);
-          continue;
+        if (found.length > 0) {
+          const { thumbnail, embedding, mirrored } = largest(found);
+          addSample(catId, { id: crypto.randomUUID(), thumbnail: thumbnail!, embedding, mirrored: mirrored! });
+        } else {
+          problems.push(`Aucun chat sur ${name}.`);
         }
-        if (found.length > 1) problems.push(`Plusieurs chats sur ${name} : Iris a gardé le plus grand.`);
-        const { thumbnail, embedding, mirrored } = largest(found);
-        addSample(catId, { id: crypto.randomUUID(), thumbnail: thumbnail!, embedding, mirrored: mirrored! });
+      } catch {
+        problems.push(`Impossible d'utiliser ${name}.`);
       }
-    } catch (error) {
-      problems.push((error as Error).message);
+      setPending((count) => count - 1);
     }
-    setNotice(problems.join(' ') || null);
+    if (problems.length > 0) setNotice(problems.join(' '));
+  }
+
+  /** Starts a new cat, with the one on screen as first photo when Iris does not know it. */
+  function startLearning() {
+    const id = addCat();
+    setLearningId(id);
+    setNotice(null);
+    if (shownPhoto.current && mainVerdict && mainVerdict.kind !== 'known') {
+      void learn(id, [{ name: 'cette photo', image: shownPhoto.current }]);
+    }
+  }
+
+  function stopLearning() {
+    if (learningCat && learningCat.samples.length === 0 && pending === 0) removeCat(learningCat.id);
     setLearningId(null);
   }
 
@@ -134,29 +162,25 @@ export function App() {
     const fetchPhoto = async (path: string) => (await fetch(`./samples/${path}.jpg`)).blob();
     for (const { name, folder } of SAMPLE_CATS) {
       const photos = await Promise.all([1, 2, 3, 4].map((number) => fetchPhoto(`${folder}/${number}`)));
-      await learn(addCat(name), photos.map((image, index) => ({ name: `la photo ${index + 1}`, image })));
+      await learn(addCat(name), photos.map((image) => ({ name, image })));
     }
     await showPhoto(await fetchPhoto(`${SAMPLE_CATS[0]!.folder}/5`));
   }
 
-  function submitCat(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    const form = event.currentTarget;
-    const name = String(new FormData(form).get('name')).trim();
-    if (!name) return;
-    addCat(name);
-    form.reset();
+  function usePhotos(files: File[]) {
+    if (learningCat) void learn(learningCat.id, files.map((file) => ({ name: file.name, image: file })));
+    else void showPhoto(files[0]!);
   }
 
-  // Dropping a photo anywhere on the page shows it to Iris.
-  const latestShowPhoto = useRef(showPhoto);
-  latestShowPhoto.current = showPhoto;
+  // Photos can be dropped anywhere on the page.
+  const latestUsePhotos = useRef(usePhotos);
+  latestUsePhotos.current = usePhotos;
   useEffect(() => {
     const allow = (event: DragEvent) => event.preventDefault();
     const drop = (event: DragEvent) => {
       event.preventDefault();
-      const file = event.dataTransfer?.files[0];
-      if (file) void latestShowPhoto.current(file, file.name);
+      const files = [...(event.dataTransfer?.files ?? [])];
+      if (files.length > 0) latestUsePhotos.current(files);
     };
     addEventListener('dragover', allow);
     addEventListener('drop', drop);
@@ -166,54 +190,52 @@ export function App() {
     };
   }, []);
 
+  function title(): string {
+    if (engineState.kind === 'loading') return `Chargement ${Math.round(engineState.progress * 100)} %`;
+    if (learningCat) return '';
+    if (welcoming) return pending > 0 ? 'Iris apprend…' : 'Iris reconnaît ton chat';
+    if (!analysis) return '';
+    if (sightings.length === 0) return 'Aucun chat';
+    return sightings.length === 1 ? nameOf(sightings[0]!.verdict) : '';
+  }
+
   return (
-    <div className="app">
-      <h1>Iris reconnaît ton chat</h1>
+    <main>
+      <Stage view={view} video={video} sightings={welcoming ? [WELCOME_SIGHTING] : sightings} />
+      <h1>Iris</h1>
+      <a className="source" href="https://github.com/Ybucaille/Iris" aria-label="Code source sur GitHub" title="GitHub">
+        <Icon name="github" />
+      </a>
 
-      <main aria-label="Ce que voit Iris">
-        <Stage view={view} video={video} sightings={sightings}>
-          <Example />
-        </Stage>
-        <Status engine={engineState} catCount={analysis && analysis.cats.length} />
+      <div className="bottom">
+        <p className="title" role="status">{title()}</p>
         {notice && <p className="notice" role="alert">{notice}</p>}
-        <div className="toolbar">
-          {view.kind === 'live'
-            ? <button onClick={() => changeScene({ kind: 'idle' })}><Icon name="close" />Fermer</button>
-            : <button onClick={openCamera}><Icon name="camera" />Caméra</button>}
-          <PhotoButton onPhotos={([file]) => showPhoto(file!, file!.name)}><Icon name="photo" />Photo</PhotoButton>
-          {cats.length === 0 && <button onClick={trySamples}>Essayer avec Caramel</button>}
-        </div>
-      </main>
-
-      <section aria-label="Les chats qu'Iris connaît">
-        <ul>
-          {cats.map((cat) => (
-            <CatCard
-              key={cat.id}
-              cat={cat}
-              similarity={mainVerdict?.scores.find((score) => score.id === cat.id)?.similarity}
-              recognised={mainVerdict?.kind === 'known' && mainVerdict.best.id === cat.id}
-              learning={learningId === cat.id}
-              canCapture={view.kind === 'live'}
-              onPhotos={(files) => learn(cat.id, files.map((file) => ({ name: file.name, image: file })))}
-              onCapture={() => learn(cat.id, [{ name: "l'image de la caméra", image: video.current! }])}
-              onRemove={() => removeCat(cat.id)}
-              onRemoveSample={(sampleId) => removeSample(cat.id, sampleId)}
-            />
-          ))}
-        </ul>
-        <form onSubmit={submitCat}>
-          <input
-            name="name"
-            maxLength={30}
-            autoComplete="off"
-            placeholder={cats.length === 0 ? 'Nom de ton chat' : 'Un autre chat'}
-            aria-label="Nom du chat à ajouter"
+        {learningCat ? (
+          <LearnDock
+            key={learningCat.id}
+            cat={learningCat}
+            pending={pending}
+            live={live}
+            onRename={(name) => renameCat(learningCat.id, name)}
+            onRemove={() => { removeCat(learningCat.id); setLearningId(null); }}
+            onPhotos={usePhotos}
+            onCamera={() => live ? learn(learningCat.id, [{ name: 'cette image', image: video.current! }]) : openCamera()}
+            onRemoveSample={(sampleId) => removeSample(learningCat.id, sampleId)}
+            onDone={stopLearning}
           />
-          <button type="submit" aria-label="Ajouter ce chat" title="Ajouter"><Icon name="plus" /></button>
-        </form>
-        <a href="https://github.com/Ybucaille/Iris">GitHub</a>
-      </section>
-    </div>
+        ) : (
+          <CatsDock
+            cats={cats}
+            recognisedId={mainVerdict?.kind === 'known' ? mainVerdict.best.id : undefined}
+            live={live}
+            onAdd={startLearning}
+            onEdit={setLearningId}
+            onTrySamples={trySamples}
+            onPhoto={showPhoto}
+            onToggleCamera={() => live ? changeScene(WELCOME) : openCamera()}
+          />
+        )}
+      </div>
+    </main>
   );
 }

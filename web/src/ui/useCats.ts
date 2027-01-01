@@ -7,27 +7,31 @@ export function useCats() {
   const [cats, setCats] = useState<KnownCat[] | null>(null);
 
   useEffect(() => {
-    loadCats().then(setCats, () => setCats([])); // Private windows may refuse storage.
+    // Private windows may refuse storage.
+    loadCats().then(setCats, () => setCats([]));
   }, []);
 
   useEffect(() => {
-    if (cats) saveCats(cats).catch(() => {});
+    // A cat without a name or a photo is still being added.
+    if (cats) saveCats(cats.filter((cat) => cat.name && cat.samples.length > 0)).catch(() => {});
   }, [cats]);
 
   const change = (update: (cats: KnownCat[]) => KnownCat[]) => setCats((current) => update(current ?? []));
-  const changeSamples = (catId: string, update: (samples: Sample[]) => Sample[]) =>
-    change((all) => all.map((cat) => (cat.id === catId ? { ...cat, samples: update(cat.samples) } : cat)));
+  const changeCat = (id: string, update: (cat: KnownCat) => KnownCat) =>
+    change((all) => all.map((cat) => (cat.id === id ? update(cat) : cat)));
 
   return {
     cats: cats ?? [],
-    addCat: (name: string): string => {
+    addCat: (name = ''): string => {
       const id = crypto.randomUUID();
       change((all) => [...all, { id, name, samples: [] }]);
       return id;
     },
+    renameCat: (id: string, name: string) => changeCat(id, (cat) => ({ ...cat, name })),
     removeCat: (id: string) => change((all) => all.filter((cat) => cat.id !== id)),
-    addSample: (catId: string, sample: Sample) => changeSamples(catId, (samples) => [...samples, sample]),
-    removeSample: (catId: string, sampleId: string) =>
-      changeSamples(catId, (samples) => samples.filter((sample) => sample.id !== sampleId)),
+    addSample: (id: string, sample: Sample) =>
+      changeCat(id, (cat) => ({ ...cat, samples: [...cat.samples, sample] })),
+    removeSample: (id: string, sampleId: string) =>
+      changeCat(id, (cat) => ({ ...cat, samples: cat.samples.filter((sample) => sample.id !== sampleId) })),
   };
 }
